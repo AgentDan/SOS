@@ -9,5 +9,8 @@
   "scripts": {
     "test": "node --test",
     "stand": "node stand/serve.js"
+  },
+  "devDependencies": {
+    "three": "^0.169.0"
   }
 }

@@ -64,7 +64,11 @@
     button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
     button.warn { background: var(--warn); }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-    svg { width: 100%; height: 520px; background: #f7f4ee; border-radius: 8px; }
+    svg, #view3d { width: 100%; height: 520px; background: #f7f4ee; border-radius: 8px; display: block; }
+    svg[hidden], #view3d[hidden] { display: none; }
+    #view3d { touch-action: none; }
+    .view-switch { margin-top: 0; }
+    #view3d-error { margin: 0 0 8px; }
     .legend { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0 0; color: var(--muted); font-size: 13px; }
     .swatch { display: inline-block; width: 12px; height: 12px; margin-right: 4px; vertical-align: -1px; border: 1px solid #1c1915; }
     .card { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-top: 8px; }
@@ -83,14 +87,14 @@
     .status { min-height: 1.2em; color: var(--muted); }
     @media (max-width: 900px) {
       main { grid-template-columns: 1fr; }
-      svg { height: 380px; }
+      svg, #view3d { height: 380px; }
     }
   </style>
 </head>
 <body>
   <header>
     <h1>Staging — можно ли и куда</h1>
-    <p>Миллиметры, центр комнаты в нуле, вид сверху: +y к верху. Высоту считает опора, поле z не читается.</p>
+    <p>Миллиметры, центр пола в нуле, z вверх. Поворот против часовой стрелки вокруг z. Вид сверху: +y к верху. Высоту считает опора, поле z не читается.</p>
   </header>
   <main>
     <section>
@@ -151,7 +155,14 @@
       <p class="status" id="status"></p>
     </section>
     <section>
-      <svg id="plan" role="img" aria-label="Вид комнаты сверху"></svg>
+      <div class="actions view-switch">
+        <button id="mode-3d" type="button">3D</button>
+        <button id="mode-top" type="button" class="ghost">Сверху</button>
+        <button id="reset-camera" type="button" class="ghost">Сбросить вид</button>
+      </div>
+      <p id="view3d-error" class="bad" hidden>3D недоступен: выполните npm install</p>
+      <canvas id="view3d" aria-label="Комната в 3D"></canvas>
+      <svg id="plan" hidden role="img" aria-label="Вид комнаты сверху"></svg>
       <div class="legend">
         <span><i class="swatch" style="background:#d5ddd8"></i>стоит</span>
         <span><i class="swatch" style="background:#c8e6d4"></i>поставим</span>
@@ -164,9 +175,18 @@
       <div class="actions" id="follow"></div>
     </section>
   </main>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/node_modules/three/build/three.module.js",
+        "three/addons/": "/node_modules/three/examples/jsm/"
+      }
+    }
+  </script>
   <script type="module">
     import { plan } from "../blocks/staging/index.js";
     import { catalog, room, scene, settings } from "../blocks/staging/fixtures.js";
+    import { buildScene3D } from "./scene3d-data.js";
     import {
       boxCorners,
       doorZoneBox,
@@ -185,6 +205,9 @@
     const resultEl = $("result");
     const followEl = $("follow");
     const planEl = $("plan");
+    const canvas = $("view3d");
+    const viewError = $("view3d-error");
+    let view3d = null;
 
     roomEl.value = JSON.stringify(room, null, 2);
     catalogEl.value = JSON.stringify(catalog, null, 2);
@@ -437,7 +460,7 @@
             });
             sceneEl.value = JSON.stringify(current, null, 2);
             statusEl.textContent = `${checked.payload.sku} добавлен в сцену.`;
-            draw(readContext(), null, null);
+            paint(readContext(), null, null);
           } catch (error) {
             statusEl.textContent = error.message;
           }
@@ -464,7 +487,34 @@
       turn += 1;
       showPackets(last.packets);
       followButtons(last.packets);
-      draw(ctx, last.pose, last.packets[0]?.type);
+      paint(ctx, last.pose, last.packets[0]?.type);
+    }
+
+    function drawingPose(pose) {
+      const sku = $("object").value.trim();
+      if (!pose || !sku) return null;
+      return { x: pose.x, y: pose.y, z: pose.z, rotation: pose.rotation, sku };
+    }
+
+    function paint(ctx, pose, kind) {
+      draw(ctx, pose, kind);
+      if (!view3d) return;
+      view3d.setScene(buildScene3D(ctx, drawingPose(pose), kind), ctx.room);
+    }
+
+    function setMode(mode) {
+      const use3d = mode === "3d" && Boolean(view3d);
+      canvas.hidden = !use3d;
+      planEl.toggleAttribute("hidden", use3d);
+      $("mode-3d").className = use3d ? "" : "ghost";
+      $("mode-top").className = use3d ? "ghost" : "";
+      $("reset-camera").hidden = !view3d;
+      if (!view3d) {
+        canvas.hidden = true;
+        planEl.toggleAttribute("hidden", false);
+        viewError.hidden = false;
+      }
+      if (use3d) requestAnimationFrame(() => view3d.resize());
     }
 
     $("send").addEventListener("click", () => {
@@ -474,8 +524,24 @@
         statusEl.textContent = error.message;
       }
     });
+    $("mode-3d").addEventListener("click", () => setMode("3d"));
+    $("mode-top").addEventListener("click", () => setMode("top"));
+    window.addEventListener("resize", () => view3d?.resize());
 
-    draw(readContext(), null, null);
+    async function boot() {
+      try {
+        const mod = await import("./scene3d.js");
+        view3d = mod.createView3D(canvas);
+        $("reset-camera").addEventListener("click", () => view3d.resetView());
+      } catch {
+        view3d = null;
+        viewError.hidden = false;
+      }
+      setMode(view3d ? "3d" : "top");
+      paint(readContext(), null, null);
+    }
+
+    boot();
   </script>
 </body>
 </html>
