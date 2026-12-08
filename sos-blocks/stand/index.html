@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Стенд Staging</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f3efe6;
+      --ink: #1c1915;
+      --muted: #5e584e;
+      --panel: #fffdf8;
+      --line: #ddd4c4;
+      --accent: #0f6e56;
+      --warn: #8a5a12;
+      --bad: #9b2335;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font: 15px/1.45 system-ui, sans-serif;
+      color: var(--ink);
+      background: var(--bg);
+    }
+    header { padding: 16px 16px 0; }
+    h1 { margin: 0 0 4px; font-size: 22px; }
+    header p { margin: 0; color: var(--muted); }
+    main {
+      display: grid;
+      grid-template-columns: minmax(300px, 400px) 1fr;
+      gap: 16px;
+      padding: 16px;
+    }
+    section {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 12px;
+    }
+    h2 { margin: 12px 0 6px; font-size: 15px; }
+    label { display: block; margin: 8px 0 4px; font-size: 13px; }
+    textarea, input, select {
+      width: 100%;
+      font: 13px/1.4 ui-monospace, monospace;
+      color: inherit;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 6px 8px;
+    }
+    textarea { min-height: 88px; resize: vertical; }
+    .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .row.two { grid-template-columns: 1fr 1fr; }
+    button {
+      font: inherit;
+      border: 0;
+      border-radius: 6px;
+      padding: 8px 12px;
+      background: var(--accent);
+      color: #fff;
+      cursor: pointer;
+    }
+    button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+    button.warn { background: var(--warn); }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    svg { width: 100%; height: 520px; background: #f7f4ee; border-radius: 8px; }
+    .legend { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+    .swatch { display: inline-block; width: 12px; height: 12px; margin-right: 4px; vertical-align: -1px; border: 1px solid #1c1915; }
+    .card { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-top: 8px; }
+    .card strong { font-size: 16px; }
+    .bad { color: var(--bad); }
+    .warn-text { color: var(--warn); }
+    .ok { color: var(--accent); }
+    pre {
+      margin: 8px 0 0;
+      padding: 8px;
+      overflow: auto;
+      background: #f6f3ec;
+      border-radius: 6px;
+      font: 12px/1.4 ui-monospace, monospace;
+    }
+    .status { min-height: 1.2em; color: var(--muted); }
+    @media (max-width: 900px) {
+      main { grid-template-columns: 1fr; }
+      svg { height: 380px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Staging — можно ли и куда</h1>
+    <p>Миллиметры, центр комнаты в нуле, вид сверху: +y к верху. Высоту считает опора, поле z не читается.</p>
+  </header>
+  <main>
+    <section>
+      <h2>Комната</h2>
+      <textarea id="room" spellcheck="false"></textarea>
+      <h2>Каталог</h2>
+      <textarea id="catalog" spellcheck="false"></textarea>
+      <h2>Сцена</h2>
+      <textarea id="scene" spellcheck="false"></textarea>
+      <h2>Настройки</h2>
+      <textarea id="settings" spellcheck="false"></textarea>
+      <h2>Команда</h2>
+      <label for="action">Команда</label>
+      <select id="action">
+        <option value="add">add</option>
+        <option value="move">move</option>
+      </select>
+      <label for="object">Предмет (sku)</label>
+      <input id="object" list="skus" value="DESK-140">
+      <datalist id="skus"></datalist>
+      <div class="row">
+        <div>
+          <label for="px">x</label>
+          <input id="px" inputmode="decimal" placeholder="поиск">
+        </div>
+        <div>
+          <label for="py">y</label>
+          <input id="py" inputmode="decimal" placeholder="поиск">
+        </div>
+        <div>
+          <label for="pz">z</label>
+          <input id="pz" inputmode="decimal" placeholder="не читается">
+        </div>
+      </div>
+      <div class="row two">
+        <div>
+          <label for="rotation">Поворот</label>
+          <input id="rotation" inputmode="numeric" placeholder="0">
+        </div>
+        <div>
+          <label for="on">На чём (on)</label>
+          <input id="on" placeholder="floor">
+        </div>
+      </div>
+      <div class="row two">
+        <div>
+          <label for="near-x">near x</label>
+          <input id="near-x" inputmode="decimal">
+        </div>
+        <div>
+          <label for="near-y">near y</label>
+          <input id="near-y" inputmode="decimal">
+        </div>
+      </div>
+      <div class="actions">
+        <button id="send" type="button">Отправить</button>
+      </div>
+      <p class="status" id="status"></p>
+    </section>
+    <section>
+      <svg id="plan" role="img" aria-label="Вид комнаты сверху"></svg>
+      <div class="legend">
+        <span><i class="swatch" style="background:#d5ddd8"></i>стоит</span>
+        <span><i class="swatch" style="background:#c8e6d4"></i>поставим</span>
+        <span><i class="swatch" style="background:#f6e2b8"></i>вопрос</span>
+        <span><i class="swatch" style="background:#f3d0d4"></i>отказ</span>
+        <span><i class="swatch" style="background:transparent;border-style:dashed"></i>зона пользования</span>
+        <span><i class="swatch" style="background:#f3d7c3"></i>зона двери</span>
+      </div>
+      <div id="result"></div>
+      <div class="actions" id="follow"></div>
+    </section>
+  </main>
+  <script type="module">
+    import { plan } from "../blocks/staging/index.js";
+    import { catalog, room, scene, settings } from "../blocks/staging/fixtures.js";
+    import {
+      boxCorners,
+      doorZoneBox,
+      useZoneBox,
+      windowSegment,
+      worldBoxes
+    } from "../blocks/staging/geometry.js";
+
+    const SVG = "http://www.w3.org/2000/svg";
+    const $ = (id) => document.getElementById(id);
+    const roomEl = $("room");
+    const catalogEl = $("catalog");
+    const sceneEl = $("scene");
+    const settingsEl = $("settings");
+    const statusEl = $("status");
+    const resultEl = $("result");
+    const followEl = $("follow");
+    const planEl = $("plan");
+
+    roomEl.value = JSON.stringify(room, null, 2);
+    catalogEl.value = JSON.stringify(catalog, null, 2);
+    sceneEl.value = JSON.stringify(scene, null, 2);
+    settingsEl.value = JSON.stringify(settings, null, 2);
+
+    let turn = 1;
+    let last = null;
+
+    function num(id) {
+      const text = $(id).value.trim();
+      if (text === "") return undefined;
+      const value = Number(text);
+      if (!Number.isFinite(value)) throw new Error(`Поле ${id} не число.`);
+      return value;
+    }
+
+    function readContext() {
+      const ctx = {
+        room: JSON.parse(roomEl.value),
+        catalog: JSON.parse(catalogEl.value),
+        scene: JSON.parse(sceneEl.value),
+        settings: JSON.parse(settingsEl.value)
+      };
+      const skus = Object.keys(ctx.catalog.skus ?? {});
+      const list = $("skus");
+      list.replaceChildren();
+      for (const sku of skus) {
+        const option = document.createElement("option");
+        option.value = sku;
+        list.append(option);
+      }
+      return ctx;
+    }
+
+    function buildCommand(extra = {}) {
+      const params = { ...(extra.params ?? {}) };
+      const x = num("px");
+      const y = num("py");
+      if (x !== undefined || y !== undefined) {
+        params.position = { x: x ?? 0, y: y ?? 0, z: num("pz") ?? 0 };
+      }
+      if ($("rotation").value.trim() !== "") params.rotation = Number($("rotation").value);
+      if ($("on").value.trim() !== "") params.on = $("on").value.trim();
+      const nx = num("near-x");
+      const ny = num("near-y");
+      if (nx !== undefined || ny !== undefined) params.near = { x: nx ?? 0, y: ny ?? 0 };
+      return {
+        type: "command",
+        clientId: "stand",
+        turn,
+        payload: {
+          action: $("action").value,
+          object: $("object").value.trim(),
+          params,
+          source: extra.source ?? "client",
+          ...(extra.confirmed ? { confirmed: extra.confirmed } : {})
+        }
+      };
+    }
+
+    function svg(name, attrs, text) {
+      const node = document.createElementNS(SVG, name);
+      for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+
+    function sy(y) {
+      return -y;
+    }
+
+    function polygon(corners, attrs) {
+      return svg("polygon", {
+        points: corners.map((corner) => `${corner.x},${sy(corner.y)}`).join(" "),
+        ...attrs
+      });
+    }
+
+    function draw(ctx, pose, kind) {
+      const pad = 500;
+      const width = ctx.room.width + pad * 2;
+      const depth = ctx.room.depth + pad * 2;
+      planEl.setAttribute("viewBox", `${-ctx.room.width / 2 - pad} ${-ctx.room.depth / 2 - pad} ${width} ${depth}`);
+      planEl.replaceChildren();
+      const halfW = ctx.room.width / 2;
+      const halfD = ctx.room.depth / 2;
+      planEl.append(svg("rect", {
+        x: -halfW,
+        y: sy(halfD),
+        width: ctx.room.width,
+        height: ctx.room.depth,
+        fill: "#f7f3ea",
+        stroke: "#1c1915",
+        "stroke-width": 18
+      }));
+      for (const door of ctx.room.doors ?? []) {
+        const zone = doorZoneBox(door, ctx.room, ctx.settings);
+        planEl.append(polygon(boxCorners(zone), { fill: "#f3d7c3", stroke: "#c48b6a", "stroke-width": 8 }));
+        planEl.append(svg("text", {
+          x: zone.cx,
+          y: sy(zone.cy),
+          "text-anchor": "middle",
+          "font-size": 110,
+          fill: "#6b4a32"
+        }, door.id));
+      }
+      for (const win of ctx.room.windows ?? []) {
+        const line = windowSegment(win, ctx.room);
+        planEl.append(svg("line", {
+          x1: line.x1,
+          y1: sy(line.y1),
+          x2: line.x2,
+          y2: sy(line.y2),
+          stroke: "#3d7ea6",
+          "stroke-width": 46
+        }));
+      }
+      const paintItem = (item, fill, stroke) => {
+        const product = ctx.catalog.skus?.[item.sku];
+        if (!product?.colliders) return;
+        const object = { position: item.position, rotation: item.rotation ?? 0, colliders: product.colliders };
+        for (const box of worldBoxes(object)) {
+          planEl.append(polygon(boxCorners(box), { fill, stroke, "stroke-width": 10 }));
+        }
+        const zone = useZoneBox(item, ctx.catalog);
+        if (zone) {
+          planEl.append(polygon(boxCorners(zone), {
+            fill: "none",
+            stroke: "#b08968",
+            "stroke-width": 8,
+            "stroke-dasharray": "28 18"
+          }));
+        }
+        planEl.append(svg("text", {
+          x: item.position.x,
+          y: sy(item.position.y) - 40,
+          "text-anchor": "middle",
+          "font-size": 120,
+          fill: "#1c1915"
+        }, item.sku));
+      };
+      for (const item of ctx.scene ?? []) paintItem(item, "#d5ddd8", "#3d4f4a");
+      if (pose && $("object").value.trim()) {
+        const colors = {
+          checked: ["#c8e6d4", "#0f6e56"],
+          ask: ["#f6e2b8", "#a15c07"],
+          reject: ["#f3d0d4", "#9b2335"]
+        };
+        const [fill, stroke] = colors[kind] ?? colors.checked;
+        paintItem({
+          sku: $("object").value.trim(),
+          position: { x: pose.x, y: pose.y, z: pose.z },
+          rotation: pose.rotation
+        }, fill, stroke);
+      }
+    }
+
+    function showPackets(packets) {
+      resultEl.replaceChildren();
+      followEl.replaceChildren();
+      for (const packet of packets) {
+        const card = document.createElement("div");
+        card.className = "card";
+        const title = document.createElement("strong");
+        const payload = packet.payload;
+        if (packet.type === "checked") {
+          title.className = "ok";
+          title.textContent = `checked ${payload.sku}`;
+          card.append(title);
+          const line = document.createElement("div");
+          line.textContent = `x ${payload.position.x}, y ${payload.position.y}, z ${payload.position.z}, поворот ${payload.rotation}`;
+          card.append(line);
+          if (payload.warnings.length === 0) {
+            const quiet = document.createElement("div");
+            quiet.textContent = "Предупреждений нет.";
+            card.append(quiet);
+          }
+          for (const warning of payload.warnings) {
+            const row = document.createElement("div");
+            row.className = "warn-text";
+            row.textContent = [warning.code, warning.key, warning.need, warning.have].filter((part) => part !== undefined && part !== null).join(" · ");
+            card.append(row);
+          }
+        } else if (packet.type === "reject") {
+          title.className = "bad";
+          title.textContent = `reject ${payload.reason}`;
+          card.append(title);
+          const line = document.createElement("div");
+          line.textContent = `sku ${payload.sku}, key ${payload.key}, need ${payload.need}, have ${payload.have}`;
+          card.append(line);
+        } else if (packet.type === "ask") {
+          title.className = "warn-text";
+          title.textContent = payload.changed ? "ask, сцена изменилась" : "ask, нужно подтверждение";
+          card.append(title);
+          for (const item of payload.items) {
+            const row = document.createElement("div");
+            row.textContent = `${item.sku}: зона ${item.zone}, хозяин ${item.owner}`;
+            card.append(row);
+          }
+        }
+        const raw = document.createElement("pre");
+        raw.textContent = JSON.stringify(packet, null, 2);
+        card.append(raw);
+        resultEl.append(card);
+      }
+    }
+
+    function followButtons(packets) {
+      const ask = packets.find((packet) => packet.type === "ask");
+      const checked = packets.find((packet) => packet.type === "checked");
+      if (ask) {
+        const yes = document.createElement("button");
+        yes.type = "button";
+        yes.className = "warn";
+        yes.textContent = "Да, поставить";
+        yes.addEventListener("click", () => {
+          const command = {
+            type: "command",
+            clientId: "stand",
+            turn,
+            payload: {
+              ...ask.payload.command,
+              source: "confirm",
+              confirmed: ask.payload.items
+            }
+          };
+          submit(command);
+        });
+        const no = document.createElement("button");
+        no.type = "button";
+        no.className = "ghost";
+        no.textContent = "Нет, не ставить";
+        no.addEventListener("click", () => {
+          statusEl.textContent = "Не поставлено.";
+        });
+        followEl.append(yes, no);
+      }
+      if (checked) {
+        const add = document.createElement("button");
+        add.type = "button";
+        add.textContent = "Добавить в сцену";
+        add.addEventListener("click", () => {
+          try {
+            const current = JSON.parse(sceneEl.value);
+            current.push({
+              sku: checked.payload.sku,
+              position: checked.payload.position,
+              rotation: checked.payload.rotation
+            });
+            sceneEl.value = JSON.stringify(current, null, 2);
+            statusEl.textContent = `${checked.payload.sku} добавлен в сцену.`;
+            draw(readContext(), null, null);
+          } catch (error) {
+            statusEl.textContent = error.message;
+          }
+        });
+        followEl.append(add);
+      }
+    }
+
+    function submit(command) {
+      statusEl.textContent = "";
+      let ctx;
+      try {
+        ctx = readContext();
+        last = plan(command, ctx);
+      } catch (error) {
+        resultEl.replaceChildren();
+        followEl.replaceChildren();
+        const card = document.createElement("div");
+        card.className = "card bad";
+        card.textContent = error.message;
+        resultEl.append(card);
+        return;
+      }
+      turn += 1;
+      showPackets(last.packets);
+      followButtons(last.packets);
+      draw(ctx, last.pose, last.packets[0]?.type);
+    }
+
+    $("send").addEventListener("click", () => {
+      try {
+        submit(buildCommand());
+      } catch (error) {
+        statusEl.textContent = error.message;
+      }
+    });
+
+    draw(readContext(), null, null);
+  </script>
+</body>
+</html>
